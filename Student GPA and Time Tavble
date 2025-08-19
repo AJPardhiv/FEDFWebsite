@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Dashboard — GPA & Timetable</title>
+  <style>
+    :root{
+      --bg:#f6f7fb; --card:#fff; --muted:#6b7280; --accent:#0f172a; --border:#e6e9ef;
+      --success:#16a34a; --danger:#dc2626;
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+    }
+    html,body{height:100%;}
+    body{margin:0;background:var(--bg);color:#0b1220;line-height:1.4}
+    .wrap{max-width:1100px;margin:28px auto;padding:18px;}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;background:var(--accent);display:grid;place-items:center;color:#fff;font-weight:700}
+    h1{font-size:18px;margin:0}
+    .muted{color:var(--muted);font-size:13px}
+
+    .grid{display:grid;gap:16px}
+    .cols-3{grid-template-columns:1fr 360px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(18,24,40,0.03)}
+    .card h2{margin:0 0 8px 0;font-size:15px}
+    .small{font-size:13px;color:var(--muted)}
+
+    /* GPA table */
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #f1f3f6;font-size:14px}
+    th{color:var(--muted);font-weight:600;font-size:13px}
+    input[type="text"], input[type="number"], select, textarea{
+      width:100%;padding:8px;border:1px solid #e6e9ef;border-radius:8px;font-size:14px;box-sizing:border-box;
+    }
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-size:14px;cursor:pointer}
+    .btn.ghost{background:#fff;border:1px solid var(--border);color:var(--muted)}
+    .btn.warn{background:var(--danger)}
+    .stat-row{display:flex;gap:12px}
+    .stat{background:#fbfdff;border:1px solid #eef6ff;padding:12px;border-radius:10px;flex:1}
+    .stat .big{font-weight:700;font-size:20px;margin-top:4px}
+
+    /* timetable */
+    .timetable-wrap{overflow:auto}
+    .timetable{min-width:860px;border-collapse:collapse}
+    .timetable th,.timetable td{border:1px solid #eef0f4;padding:8px;vertical-align:top;background:#fff}
+    .timetable th{background:#f8fafc;color:var(--muted);font-weight:600}
+    .cell-sub{font-weight:600}
+    .cell-meta{font-size:12px;color:var(--muted);margin-top:6px}
+    .cell-actions{margin-top:8px}
+    .add-link{background:#eef2ff;color:#3730a3;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13px;border:0}
+
+    /* notes */
+    textarea.notes{min-height:140px;resize:vertical}
+
+    footer.small{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+    .row{display:flex;gap:12px;align-items:center}
+    .spacer{flex:1}
+    .danger{color:var(--danger)}
+    @media (max-width:880px){
+      .cols-3{grid-template-columns:1fr}
+      .brand div.small{display:none}
+      .timetable{min-width:640px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">SD</div>
+        <div>
+          <h1>Student Dashboard</h1>
+          <div class="muted">GPA • Timetable • Quick Notes</div>
+        </div>
+      </div>
+      <div class="muted" id="clock">--</div>
+    </header>
+
+    <div class="grid cols-3">
+      <!-- left area (gpa + timetable) -->
+      <div class="grid" style="grid-template-rows:auto 1fr; gap:16px">
+        <!-- GPA Card -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h2>GPA Calculator</h2>
+              <div class="small">Enter subjects, credits and grade. GPA updates automatically.</div>
+            </div>
+            <div style="text-align:right">
+              <div class="small">Scale: O(10) - F(0)</div>
+              <div id="gpaValue" class="big" style="font-size:18px;font-weight:700;margin-top:6px">0.00</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="stat-row" style="margin-bottom:12px">
+              <div class="stat">
+                <div class="small">Total Credits</div>
+                <div id="totalCredits" class="big">0</div>
+              </div>
+              <div class="stat">
+                <div class="small">Weighted Points</div>
+                <div id="weightedPoints" class="big">0</div>
+              </div>
+            </div>
+
+            <div style="overflow:auto">
+              <table id="subjectsTable" aria-label="Subjects table">
+                <thead>
+                  <tr>
+                    <th style="width:45%">Subject</th>
+                    <th style="width:15%">Credits</th>
+                    <th style="width:20%">Grade</th>
+                    <th style="width:20%"></th>
+                  </tr>
+                </thead>
+                <tbody id="subjectsBody">
+                  <!-- rows injected -->
+                </tbody>
+              </table>
+            </div>
+
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button id="addSubjectBtn" class="btn">Add Subject</button>
+              <button id="clearSubjectsBtn" class="btn ghost">Clear All</button>
+              <div class="spacer"></div>
+              <button id="exportGpaBtn" class="btn ghost">Export CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timetable Card -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <h2>Weekly Timetable</h2>
+              <div class="small">Click a cell to add/edit an entry (Mon–Sat, Periods 1–8).</div>
+            </div>
+            <div>
+              <button id="clearTimetableBtn" class="btn ghost">Clear Timetable</button>
+            </div>
+          </div>
+
+          <div class="timetable-wrap" style="margin-top:12px">
+            <table class="timetable" id="timetableTable" aria-label="Timetable">
+              <!-- injected -->
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- right column -->
+      <div>
+        <div class="card">
+          <h2>Quick Notes</h2>
+          <div class="small">Autosaved in your browser.</div>
+          <div style="margin-top:10px">
+            <textarea id="notes" class="notes" placeholder="Add notes, reminders or deadlines..."></textarea>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button id="downloadNotes" class="btn ghost">Download</button>
+              <button id="clearNotes" class="btn ghost danger">Clear Notes</button>
+              <div class="spacer"></div>
+              <button id="helpBtn" class="btn">Help</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h2>Info & Actions</h2>
+          <div class="small" style="margin-top:8px">Quick utilities for demo & export.</div>
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <button id="loadExampleBtn" class="btn ghost">Load Example Data</button>
+            <button id="resetAllBtn" class="btn ghost danger">Reset All (clear localStorage)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="small">Built with plain HTML/CSS/JS • Data stored locally in browser</footer>
+  </div>
+
+<script>
+  /* -------------------------
+     Data & Helpers
+     ------------------------- */
+  const STORAGE_KEYS = {
+    SUBJECTS: 'sd_gpa_subjects_v1',
+    TIMETABLE: 'sd_timetable_v1',
+    NOTES: 'sd_notes_v1'
+  };
+
+  const DEFAULT_SUBJECTS = [
+    { id: id(), name: 'Mathematics II', credits: 4, grade: 'A+' },
+    { id: id(), name: 'Data Structures', credits: 3, grade: 'A' },
+    { id: id(), name: 'Digital Logic', credits: 3, grade: 'B+' }
+  ];
+
+  const GRADE_POINTS = { 'O':10, 'A+':9, 'A':8, 'B+':7, 'B':6, 'C':5, 'F':0 };
+
+  const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat'];
+  const PERIODS = [1,2,3,4,5,6,7,8];
+
+  function id(){ return Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+
+  function save(key, data){ localStorage.setItem(key, JSON.stringify(data)); }
+  function load(key, fallback){ try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch(e){ return fallback; } }
+
+  /* -------------------------
+     GPA Calculator logic
+     ------------------------- */
+  let subjects = load(STORAGE_KEYS.SUBJECTS, DEFAULT_SUBJECTS.slice());
+
+  const subjectsBody = document.getElementById('subjectsBody');
+  const gpaValueEl = document.getElementById('gpaValue');
+  const totalCreditsEl = document.getElementById('totalCredits');
+  const weightedPointsEl = document.getElementById('weightedPoints');
+  const addSubjectBtn = document.getElementById('addSubjectBtn');
+  const clearSubjectsBtn = document.getElementById('clearSubjectsBtn');
+  const exportGpaBtn = document.getElementById('exportGpaBtn');
+
+  function renderSubjects(){
+    subjectsBody.innerHTML = '';
+    if(subjects.length === 0){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="4" style="padding:18px;text-align:center;color:${'#6b7280'}">No subjects. Click "Add Subject" to begin.</td>`;
+      subjectsBody.appendChild(tr);
+      updateGpa();
+      return;
+    }
+    subjects.forEach(s => {
+      const tr = document.createElement('tr');
+
+      // Subject cell
+      const tdName = document.createElement('td');
+      const inpName = document.createElement('input');
+      inpName.value = s.name || '';
+      inpName.placeholder = 'e.g., Applied Mathematics';
+      inpName.addEventListener('input', e => { s.name = e.target.value; persistSubjects(); });
+      tdName.appendChild(inpName);
+
+      // Credits
+      const tdCredits = document.createElement('td');
+      const inpCredits = document.createElement('input');
+      inpCredits.type = 'number'; inpCredits.min = 0; inpCredits.value = s.credits || 0;
+      inpCredits.addEventListener('input', e => { s.credits = Number(e.target.value||0); persistSubjects(); });
+      tdCredits.appendChild(inpCredits);
+
+      // Grade
+      const tdGrade = document.createElement('td');
+      const sel = document.createElement('select');
+      Object.keys(GRADE_POINTS).forEach(k => {
+        const op = document.createElement('option'); op.value = k; op.textContent = `${k} (${GRADE_POINTS[k]})`; if(k === s.grade) op.selected = true;
+        sel.appendChild(op);
+      });
+      sel.addEventListener('change', e => { s.grade = e.target.value; persistSubjects(); });
+      tdGrade.appendChild(sel);
+
+      // Actions
+      const tdAct = document.createElement('td');
+      tdAct.style.textAlign = 'right';
+      const rm = document.createElement('button');
+      rm.className = 'btn ghost'; rm.textContent = 'Remove';
+      rm.addEventListener('click', () => { subjects = subjects.filter(x => x.id !== s.id); persistSubjects(); renderSubjects(); });
+      tdAct.appendChild(rm);
+
+      tr.appendChild(tdName); tr.appendChild(tdCredits); tr.appendChild(tdGrade); tr.appendChild(tdAct);
+      subjectsBody.appendChild(tr);
+    });
+
+    updateGpa();
+  }
+
+  function persistSubjects(){
+    save(STORAGE_KEYS.SUBJECTS, subjects);
+    updateGpa();
+  }
+
+  function updateGpa(){
+    // compute totals
+    let totalCredits = 0;
+    let weighted = 0;
+    for(let i=0;i<subjects.length;i++){
+      const sub = subjects[i];
+      const c = Number(sub.credits) || 0;
+      const gp = (GRADE_POINTS[sub.grade] !== undefined) ? GRADE_POINTS[sub.grade] : 0;
+      totalCredits += c;
+      weighted += c * gp;
+    }
+    const gpa = totalCredits ? (weighted / totalCredits) : 0;
+    // display (2 decimals)
+    gpaValueEl.textContent = gpa.toFixed(2);
+    totalCreditsEl.textContent = String(totalCredits);
+    weightedPointsEl.textContent = String(weighted);
+  }
+
+  addSubjectBtn.addEventListener('click', () => {
+    subjects.push({ id: id(), name:'', credits:0, grade:'A' });
+    persistSubjects(); renderSubjects();
+    // focus last row name input
+    setTimeout(()=> {
+      const rows = subjectsBody.querySelectorAll('tr'); if(rows.length) {
+        const last = rows[rows.length-1]; const input = last.querySelector('input[type="text"]');
+        if(input) input.focus();
+      }
+    },40);
+  });
+
+  clearSubjectsBtn.addEventListener('click', () => {
+    if(!confirm('Clear all subjects? This cannot be undone.')) return;
+    subjects = []; persistSubjects(); renderSubjects();
+  });
+
+  exportGpaBtn.addEventListener('click', () => {
+    // CSV
+    let csv = 'Subject,Credits,Grade\n';
+    for(const s of subjects){ csv += `"${(s.name||'').replace(/"/g,'""')}",${(s.credits||0)},"${s.grade}"\n`; }
+    const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'subjects.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  /* -------------------------
+     Timetable logic
+     ------------------------- */
+  let timetable = load(STORAGE_KEYS.TIMETABLE, {}); // { Mon: {1: {name,room,faculty}, ...}, ... }
+
+  function saveTimetable(){ save(STORAGE_KEYS.TIMETABLE, timetable); }
+
+  const timetableTable = document.getElementById('timetableTable');
+
+  function renderTimetable(){
+    // header row
+    timetableTable.innerHTML = '';
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    const thBlank = document.createElement('th'); thBlank.textContent = ''; htr.appendChild(thBlank);
+    for(const p of PERIODS){ const th = document.createElement('th'); th.textContent = 'P' + p; htr.appendChild(th); }
+    thead.appendChild(htr); timetableTable.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for(const day of DAYS){
+      const tr = document.createElement('tr');
+      const th = document.createElement('th'); th.textContent = day; tr.appendChild(th);
+      for(const p of PERIODS){
+        const td = document.createElement('td');
+        const cell = (timetable[day] && timetable[day][p]) ? timetable[day][p] : null;
+        if(cell){
+          const sub = document.createElement('div'); sub.className='cell-sub'; sub.textContent = cell.name || '(no title)';
+          const meta = document.createElement('div'); meta.className='cell-meta';
+          const parts = [];
+          if(cell.room) parts.push('Room: ' + cell.room);
+          if(cell.faculty) parts.push('Faculty: ' + cell.faculty);
+          meta.textContent = parts.join(' • ');
+          td.appendChild(sub); td.appendChild(meta);
+          const actions = document.createElement('div'); actions.className='cell-actions';
+          const editBtn = document.createElement('button'); editBtn.className='btn ghost'; editBtn.style.fontSize='13px'; editBtn.textContent='Edit';
+          editBtn.addEventListener('click', ()=> editTimetableCell(day,p,cell));
+          const rm = document.createElement('button'); rm.className='btn ghost'; rm.style.fontSize='13px'; rm.textContent='Remove';
+          rm.addEventListener('click', ()=> { if(confirm('Remove this entry?')) { delete (timetable[day][p]); if(Object.keys(timetable[day]).length===0) delete timetable[day]; saveTimetable(); renderTimetable(); }});
+          actions.appendChild(editBtn); actions.appendChild(rm);
+          td.appendChild(actions);
+        } else {
+          const add = document.createElement('button'); add.className='add-link'; add.textContent='+ Add';
+          add.addEventListener('click', ()=> promptTimetableCell(day,p));
+          td.appendChild(add);
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    timetableTable.appendChild(tbody);
+  }
+
+  function promptTimetableCell(day, period){
+    // simple prompt dialog (title, room, faculty)
+    const name = prompt(`${day} P${period} — Subject / Activity`, '');
+    if(name === null) return; // cancelled
+    const room = prompt('Room (optional)', '');
+    if(room === null) return;
+    const faculty = prompt('Faculty (optional)', '');
+    if(faculty === null) return;
+    if(!timetable[day]) timetable[day] = {};
+    timetable[day][period] = { name: name.trim(), room: room.trim(), faculty: faculty.trim() };
+    saveTimetable(); renderTimetable();
+  }
+
+  function editTimetableCell(day, period, current){
+    const name = prompt(`${day} P${period} — Subject / Activity`, current.name || '');
+    if(name === null) return;
+    const room = prompt('Room (optional)', current.room || '');
+    if(room === null) return;
+    const faculty = prompt('Faculty (optional)', current.faculty || '');
+    if(faculty === null) return;
+    timetable[day][period] = { name: name.trim(), room: room.trim(), faculty: faculty.trim() };
+    saveTimetable(); renderTimetable();
+  }
+
+  document.getElementById('clearTimetableBtn').addEventListener('click', ()=> {
+    if(!confirm('Clear entire timetable?')) return;
+    timetable = {}; saveTimetable(); renderTimetable();
+  });
+
+  /* -------------------------
+     Notes logic
+     ------------------------- */
+  const notesEl = document.getElementById('notes');
+  let notes = load(STORAGE_KEYS.NOTES, '');
+  notesEl.value = notes;
+  let notesTimer = null;
+  notesEl.addEventListener('input', () => {
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(()=> {
+      notes = notesEl.value; save(STORAGE_KEYS.NOTES, notes);
+    }, 450);
+  });
+
+  document.getElementById('downloadNotes').addEventListener('click', () => {
+    const blob = new Blob([notesEl.value], {type:'text/plain'}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'notes.txt'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('clearNotes').addEventListener('click', ()=> {
+    if(!confirm('Clear notes?')) return;
+    notesEl.value = ''; notes = ''; save(STORAGE_KEYS.NOTES, notes);
+  });
+
+  /* -------------------------
+     Demo & util buttons
+     ------------------------- */
+  document.getElementById('loadExampleBtn').addEventListener('click', ()=> {
+    if(!confirm('Load example data (overwrites current)?')) return;
+    subjects = DEFAULT_SUBJECTS.slice(); persistSubjects(); renderSubjects();
+    timetable = {
+      Mon: {1:{name:'Mathematics II',room:'A101',faculty:'Dr. Rao'},2:{name:'Data Structures',room:'B202',faculty:'Ms. Iyer'}},
+      Tue: {3:{name:'Digital Logic',room:'C103',faculty:'Mr. Kumar'}},
+    }; saveTimetable(); renderTimetable();
+    notesEl.value = 'Example notes: prepare lab report by Friday.'; save(STORAGE_KEYS.NOTES, notesEl.value);
+  });
+
+  document.getElementById('resetAllBtn').addEventListener('click', ()=> {
+    if(!confirm('Reset everything (this clears ALL saved data)?')) return;
+    localStorage.removeItem(STORAGE_KEYS.SUBJECTS); localStorage.removeItem(STORAGE_KEYS.TIMETABLE); localStorage.removeItem(STORAGE_KEYS.NOTES);
+    subjects = []; timetable = {}; notesEl.value = ''; persistSubjects(); saveTimetable(); renderTimetable();
+  });
+
+  document.getElementById('helpBtn').addEventListener('click', ()=> {
+    alert('GPA Calculator: add subjects with credits and select grade. Timetable: click +Add to create cells. All data is stored locally in your browser.');
+  });
+
+  /* -------------------------
+     Clock & init
+     ------------------------- */
+  function tickClock(){
+    const c = document.getElementById('clock');
+    const now = new Date();
+    c.textContent = now.toLocaleString();
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  // initial render
+  renderSubjects();
+  renderTimetable();
+
+  // persist subjects to storage on page unload (safety)
+  window.addEventListener('beforeunload', () => { save(STORAGE_KEYS.SUBJECTS, subjects); save(STORAGE_KEYS.TIMETABLE, timetable); save(STORAGE_KEYS.NOTES, notesEl.value); });
+
+  /* -------------------------
+     Accessibility: keyboard shortcut to add subject (a)
+     ------------------------- */
+  window.addEventListener('keydown', (e)=> {
+    if(e.key === 'a' && (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA' && !e.metaKey && !e.ctrlKey)){
+      e.preventDefault(); addSubjectBtn.click();
+    }
+  });
+</script>
+</body>
+</html>
